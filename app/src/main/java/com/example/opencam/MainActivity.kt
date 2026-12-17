@@ -81,7 +81,6 @@ class MainActivity : AppCompatActivity() {
 
     // ----------------------------------------------------------------- util
     private val handler = Handler(Looper.getMainLooper())
-    private val mainExecutor by lazy { ContextCompat.getMainExecutor(this) }
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val sound = MediaActionSound()
