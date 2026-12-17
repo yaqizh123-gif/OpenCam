@@ -237,7 +237,7 @@ class MainActivity : AppCompatActivity() {
     private val backCallback = object : androidx.activity.OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             if (sheet.visibility == View.VISIBLE) {
-                sheet.visibility = View.GONE
+                hideSheetAnimated()
             } else {
                 isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
@@ -665,7 +665,7 @@ class MainActivity : AppCompatActivity() {
                 ev.pointerCount == 1 && ev.eventTime - ev.downTime < 300
             ) {
                 v.performClick()
-                if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE
+                if (sheet.visibility == View.VISIBLE) hideSheetAnimated()
                 else focusAt(ev.x, ev.y)
             }
             true
@@ -717,7 +717,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(Color.WHITE)
-                background = circle(0x66000000)
+                background = glassCircle()
                 setOnClickListener { camera?.cameraControl?.setZoomRatio(z.coerceIn(min, max)) }
             }
             val lp = LinearLayout.LayoutParams(dp(40), dp(40)).apply { setMargins(dp(5), 0, dp(5), 0) }
@@ -776,7 +776,7 @@ class MainActivity : AppCompatActivity() {
             val tv = filterRow.getChildAt(i) as TextView
             val sel = i == filterIdx
             tv.setTextColor(if (sel) Color.BLACK else Color.WHITE)
-            tv.background = pill(if (sel) yellow else 0x88000000.toInt())
+            tv.background = if (sel) pill(yellow) else glassSurface(18, 150)
         }
     }
 
@@ -868,11 +868,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleSheet() {
-        if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE
-        else {
-            rebuildSheet()
-            sheet.visibility = View.VISIBLE
-        }
+        if (sheet.visibility == View.VISIBLE) hideSheetAnimated() else showSheetAnimated()
     }
 
     private fun rebuildSheet() {
@@ -896,14 +892,19 @@ class MainActivity : AppCompatActivity() {
             items.add(SheetItem("±", "EXPOSURE", exposureBar.visibility == View.VISIBLE) {
                 exposureBar.visibility = if (exposureBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 filterStrip.visibility = View.GONE
-                sheet.visibility = View.GONE
+                hideSheetAnimated()
             })
         }
         if (mode == Mode.PHOTO) {
             items.add(SheetItem("◐", "STYLES", filterIdx != 0) {
                 filterStrip.visibility = if (filterStrip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (filterStrip.visibility == View.VISIBLE) {
+                    filterStrip.alpha = 0f
+                    filterStrip.translationY = dp(10).toFloat()
+                    filterStrip.animate().alpha(1f).translationY(0f).setDuration(180).start()
+                }
                 exposureBar.visibility = View.GONE
-                sheet.visibility = View.GONE
+                hideSheetAnimated()
             })
             items.add(SheetItem(if (aspect169) "16:9" else "4:3", "ASPECT", false) {
                 aspect169 = !aspect169
@@ -942,6 +943,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(6), 0, dp(6))
             setOnClickListener { item.onClick() }
+            pressFeedback(this)
         }
         val b = TextView(this).apply {
             text = item.symbol
@@ -949,7 +951,7 @@ class MainActivity : AppCompatActivity() {
             textSize = if (item.symbol.length > 2) 14f else 22f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (item.active) Color.BLACK else Color.WHITE)
-            background = circle(if (item.active) yellow else 0x55FFFFFF)
+            background = if (item.active) circle(yellow) else glassCircle()
         }
         val l = TextView(this).apply {
             text = item.label
@@ -971,6 +973,52 @@ class MainActivity : AppCompatActivity() {
     private fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
     private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(color) }
+
+    // Liquid-glass visual helpers. UI-only: no camera pipeline or capture logic is changed.
+    private fun glassSurface(radius: Int = 24, alpha: Int = 178) = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.argb(alpha + 24, 42, 48, 58), Color.argb(alpha, 12, 15, 21))
+    ).apply {
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), 0x55FFFFFF)
+    }
+
+    private fun glassCircle() = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(0x665F6878, 0x55303643)
+    ).apply {
+        shape = GradientDrawable.OVAL
+        setStroke(dp(1), 0x66FFFFFF)
+    }
+
+    private fun pressFeedback(view: View) {
+        view.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+            }
+            false
+        }
+    }
+
+    private fun showSheetAnimated() {
+        rebuildSheet()
+        sheet.visibility = View.VISIBLE
+        sheet.translationY = dp(360).toFloat()
+        sheet.alpha = 0.75f
+        sheet.animate().translationY(0f).alpha(1f).setDuration(280)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    private fun hideSheetAnimated() {
+        if (!::sheet.isInitialized || sheet.visibility != View.VISIBLE) return
+        sheet.animate().translationY(dp(360).toFloat()).alpha(0.65f).setDuration(190)
+            .withEndAction {
+                sheet.visibility = View.GONE
+                sheet.translationY = 0f
+                sheet.alpha = 1f
+            }.start()
+    }
 
     private fun iconButton(text: String, textSp: Float = 20f): TextView = TextView(this).apply {
         this.text = text
@@ -994,7 +1042,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetTextI18n")
     private fun buildUi() {
-        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); clipChildren = false; clipToPadding = false }
 
         // ---- area pratinjau
         previewFrame = FrameLayout(this)
@@ -1023,7 +1071,9 @@ class MainActivity : AppCompatActivity() {
         statusPill = TextView(this).apply {
             textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = glassSurface(18, 190)
+            elevation = dp(8).toFloat()
             visibility = View.GONE
         }
         previewFrame.addView(
@@ -1091,7 +1141,7 @@ class MainActivity : AppCompatActivity() {
         exposureBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0x88000000.toInt())
+            background = glassSurface(20, 190)
             setPadding(dp(16), dp(4), dp(16), dp(4))
             visibility = View.GONE
             addView(exposureSeek, LinearLayout.LayoutParams(0, wrapP, 1f))
@@ -1116,25 +1166,31 @@ class MainActivity : AppCompatActivity() {
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0x66000000)
+            background = glassSurface(28, 150)
+            setPadding(dp(8), 0, dp(8), 0)
+            elevation = dp(10).toFloat()
         }
         for (b in listOf(btnTopFlash, btnTopLive, btnTopExt)) {
-            topBar.addView(b, LinearLayout.LayoutParams(dp(56), dp(56)))
+            b.background = glassCircle()
+            pressFeedback(b)
+            topBar.addView(b, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
         }
-        root.addView(topBar, FrameLayout.LayoutParams(matchP, dp(56), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(wrapP, dp(58), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
 
         // ---- bar bawah
         btnFilter = iconButton("◐", 22f).apply {
-            background = circle(0x55333333)
+            background = glassCircle()
+            pressFeedback(this)
             setOnClickListener {
                 filterStrip.visibility = if (filterStrip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 exposureBar.visibility = View.GONE
             }
         }
-        shutter = ShutterView(this).apply { setOnClickListener { onShutter() } }
+        shutter = ShutterView(this).apply { setOnClickListener { onShutter() }; pressFeedback(this) }
         btnMore = iconButton("⋯", 24f).apply {
-            background = circle(0x55333333)
+            background = glassCircle()
             setOnClickListener { toggleSheet() }
+            pressFeedback(this)
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1169,12 +1225,15 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { setMode(Mode.PHOTO) }
         }
         btnFlip = iconButton("⟲", 22f).apply {
-            background = circle(0x55333333)
+            background = glassCircle()
             setOnClickListener { switchLens() }
+            pressFeedback(this)
         }
         val modes = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            background = glassSurface(22, 115)
+            setPadding(dp(5), dp(2), dp(5), dp(2))
             addView(modeVideo)
             addView(modePhoto)
         }
@@ -1187,11 +1246,18 @@ class MainActivity : AppCompatActivity() {
         }
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0x99000000.toInt())
-            addView(controls, LinearLayout.LayoutParams(matchP, dp(96)))
-            addView(modeRow, LinearLayout.LayoutParams(matchP, dp(64)))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xE52D3542.toInt(), 0xF20A0C10.toInt())).apply {
+                val r = dp(30).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, r, r, r, r)
+                setStroke(dp(1), 0x55FFFFFF)
+            }
+            elevation = dp(18).toFloat()
+            setPadding(dp(10), dp(7), dp(10), dp(8))
+            addView(controls, LinearLayout.LayoutParams(matchP, dp(88)))
+            addView(modeRow, LinearLayout.LayoutParams(matchP, dp(58)))
         }
-        root.addView(bottomBar, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM))
+        root.addView(bottomBar, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(12)) })
 
         // ---- sheet pengaturan (tarik-naik ala kamera iPhone)
         sheetRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1201,9 +1267,11 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(10), dp(16), dp(16))
             background = GradientDrawable().apply {
-                setColor(0xF01C1C1E.toInt())
-                val r = dp(28).toFloat()
+                colors = intArrayOf(0xF52D3542.toInt(), 0xF5101218.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                val r = dp(30).toFloat()
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(dp(1), 0x66FFFFFF)
             }
             isClickable = true
             visibility = View.GONE
@@ -1211,6 +1279,7 @@ class MainActivity : AppCompatActivity() {
             addView(sheetRows, LinearLayout.LayoutParams(matchP, wrapP))
             setOnClickListener { }
         }
+        sheet.elevation = dp(28).toFloat()
         root.addView(sheet, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM))
 
         shutter.video = false
