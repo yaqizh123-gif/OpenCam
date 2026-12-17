@@ -145,6 +145,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTopFlash: TextView
     private lateinit var btnTopLive: TextView
     private lateinit var btnTopExt: TextView
+    private lateinit var btnTopTimer: TextView
+    private lateinit var btnTopRatio: TextView
+    private lateinit var btnTopGrid: TextView
+    private lateinit var btnTopFilter: TextView
     private lateinit var shutter: ShutterView
     private lateinit var thumb: ImageView
     private lateinit var btnFlip: TextView
@@ -799,22 +803,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTopBar() {
         btnTopFlash.visibility = if (flashAvailable()) View.VISIBLE else View.GONE
-        btnTopFlash.text = flashSymbol()
+        btnTopFlash.text = "${flashSymbol()}\nFlash"
         btnTopFlash.setTextColor(if (flashMode == FlashMode.ON) yellow else Color.WHITE)
 
         val showLive = liveAvailable()
         btnTopLive.visibility = if (showLive) View.VISIBLE else View.GONE
         btnTopLive.setTextColor(if (liveOn) yellow else Color.WHITE)
-        btnTopLive.text = if (liveOn) "◉" else "◌"
+        btnTopLive.text = "${if (liveOn) "◉" else "◌"}\nLive"
 
         btnTopExt.visibility = if (extMode != ExtensionMode.NONE && mode == Mode.PHOTO) View.VISIBLE else View.GONE
         btnTopExt.text = when (extMode) {
-            ExtensionMode.NIGHT -> "☾"
-            ExtensionMode.BOKEH -> "◔"
-            ExtensionMode.HDR -> "HDR"
-            else -> ""
+            ExtensionMode.NIGHT -> "☾\nMalam"
+            ExtensionMode.BOKEH -> "◔\nPotret"
+            ExtensionMode.HDR -> "HDR\nMode"
+            else -> "☼\nMode"
         }
         btnTopExt.setTextColor(yellow)
+        btnTopTimer.text = "⏱\n${if (timerSec == 0) "Mati" else "${timerSec}s"}"
+        btnTopTimer.setTextColor(if (timerSec > 0) yellow else Color.WHITE)
+        btnTopRatio.text = "▭\n${if (aspect169) "16:9" else "4:3"}"
+        btnTopGrid.text = "▦\nGrid"
+        btnTopGrid.setTextColor(if (gridOn) yellow else Color.WHITE)
+        btnTopFilter.text = "◉\nFilter"
+        btnTopFilter.setTextColor(if (filterIdx > 0) yellow else Color.WHITE)
     }
 
     private fun updateStatusPill() {
@@ -974,21 +985,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(color) }
 
-    // Liquid-glass visual helpers. UI-only: no camera pipeline or capture logic is changed.
-    private fun glassSurface(radius: Int = 24, alpha: Int = 178) = GradientDrawable(
+    // Liquid Glass-inspired native surfaces. Android does not expose the same
+    // backdrop-filter blur as the HTML reference, so this uses layered translucency,
+    // fine highlights and elevation while keeping the CameraX preview untouched.
+    private fun glassSurface(radius: Int = 26, alpha: Int = 164) = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.argb(alpha + 24, 42, 48, 58), Color.argb(alpha, 12, 15, 21))
+        intArrayOf(
+            Color.argb((alpha + 46).coerceAtMost(235), 112, 124, 143),
+            Color.argb((alpha + 12).coerceAtMost(220), 48, 56, 69),
+            Color.argb(alpha, 12, 16, 23)
+        )
     ).apply {
         cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), 0x55FFFFFF)
+        setStroke(dp(1), 0x88FFFFFF.toInt())
     }
 
     private fun glassCircle() = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(0x665F6878, 0x55303643)
+        intArrayOf(0x665F6B7D, 0x44313A49)
     ).apply {
         shape = GradientDrawable.OVAL
-        setStroke(dp(1), 0x66FFFFFF)
+        setStroke(dp(1), 0x77FFFFFF.toInt())
     }
 
     private fun pressFeedback(view: View) {
@@ -1092,10 +1109,6 @@ class MainActivity : AppCompatActivity() {
 
         // zoom
         zoomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        previewFrame.addView(
-            zoomRow,
-            FrameLayout.LayoutParams(wrapP, wrapP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) }
-        )
 
         // filter strip
         filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0) }
@@ -1115,10 +1128,6 @@ class MainActivity : AppCompatActivity() {
             filterRow.addView(tv, LinearLayout.LayoutParams(wrapP, wrapP).apply { setMargins(dp(4), 0, dp(4), 0) })
         }
         refreshFilterChips()
-        previewFrame.addView(
-            filterStrip,
-            FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply { bottomMargin = dp(60) }
-        )
 
         // exposure bar
         exposureLabel = TextView(this).apply {
@@ -1147,35 +1156,65 @@ class MainActivity : AppCompatActivity() {
             addView(exposureSeek, LinearLayout.LayoutParams(0, wrapP, 1f))
             addView(exposureLabel, LinearLayout.LayoutParams(dp(70), wrapP))
         }
-        previewFrame.addView(
-            exposureBar,
-            FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply { bottomMargin = dp(60) }
-        )
 
         flashOverlay = View(this).apply { setBackgroundColor(Color.WHITE); alpha = 0f }
         previewFrame.addView(flashOverlay, FrameLayout.LayoutParams(matchP, matchP))
 
         layoutPreview()
         root.addView(previewFrame)
+        // Floating adjustment trays sit above the bottom glass control dock.
+        root.addView(filterStrip, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply {
+            leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(202)
+        })
+        root.addView(exposureBar, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply {
+            leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(202)
+        })
         setupGestures()
 
         // ---- bar atas
         btnTopFlash = iconButton("⚡A").apply { setOnClickListener { cycleFlash() } }
         btnTopLive = iconButton("◉").apply { setOnClickListener { toggleLive() } }
-        btnTopExt = iconButton("☾").apply { setOnClickListener { toggleExt(extMode) } }
+        btnTopExt = iconButton("☾\nMode").apply { setOnClickListener { toggleExt(extMode) } }
+        btnTopTimer = iconButton("⏱\nMati", 15f).apply {
+            setOnClickListener { timerSec = when (timerSec) { 0 -> 3; 3 -> 10; else -> 0 }; updateTopBar() }
+        }
+        btnTopRatio = iconButton("▭\n4:3", 15f).apply {
+            setOnClickListener { aspect169 = !aspect169; layoutPreview(); bindCamera(); updateTopBar() }
+        }
+        btnTopGrid = iconButton("▦\nGrid", 15f).apply {
+            setOnClickListener { gridOn = !gridOn; gridOverlay.visibility = if (gridOn) View.VISIBLE else View.GONE; updateTopBar() }
+        }
+        btnTopFilter = iconButton("◉\nFilter", 15f).apply {
+            setOnClickListener {
+                filterStrip.visibility = if (filterStrip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                exposureBar.visibility = View.GONE
+            }
+        }
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = glassSurface(28, 150)
-            setPadding(dp(8), 0, dp(8), 0)
-            elevation = dp(10).toFloat()
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassSurface(30, 142)
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            elevation = dp(14).toFloat()
         }
-        for (b in listOf(btnTopFlash, btnTopLive, btnTopExt)) {
+        for (b in listOf(btnTopFlash, btnTopLive, btnTopTimer, btnTopRatio, btnTopGrid, btnTopFilter, btnTopExt)) {
             b.background = glassCircle()
+            b.textSize = 10f
+            b.gravity = Gravity.CENTER
+            b.setLineSpacing(0f, 0.92f)
+            b.setPadding(dp(2), 0, dp(2), 0)
             pressFeedback(b)
-            topBar.addView(b, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(5), 0, dp(5), 0) })
+            topBar.addView(b, LinearLayout.LayoutParams(dp(47), dp(52)).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
-        root.addView(topBar, FrameLayout.LayoutParams(wrapP, dp(58), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
+        val topScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(topBar, ViewGroup.LayoutParams(wrapP, dp(60)))
+        }
+        root.addView(topScroll, FrameLayout.LayoutParams(matchP, dp(64), Gravity.TOP).apply {
+            leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(8)
+        })
 
         // ---- bar bawah
         btnFilter = iconButton("◐", 22f).apply {
@@ -1232,7 +1271,7 @@ class MainActivity : AppCompatActivity() {
         val modes = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = glassSurface(22, 115)
+            background = glassSurface(24, 112)
             setPadding(dp(5), dp(2), dp(5), dp(2))
             addView(modeVideo)
             addView(modePhoto)
@@ -1246,18 +1285,14 @@ class MainActivity : AppCompatActivity() {
         }
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xE52D3542.toInt(), 0xF20A0C10.toInt())).apply {
-                val r = dp(30).toFloat()
-                cornerRadii = floatArrayOf(r, r, r, r, r, r, r, r)
-                setStroke(dp(1), 0x55FFFFFF)
-            }
-            elevation = dp(18).toFloat()
-            setPadding(dp(10), dp(7), dp(10), dp(8))
-            addView(controls, LinearLayout.LayoutParams(matchP, dp(88)))
-            addView(modeRow, LinearLayout.LayoutParams(matchP, dp(58)))
+            background = glassSurface(34, 178)
+            elevation = dp(22).toFloat()
+            setPadding(dp(10), dp(7), dp(10), dp(9))
+            addView(zoomRow, LinearLayout.LayoutParams(matchP, dp(36)))
+            addView(modeRow, LinearLayout.LayoutParams(matchP, dp(56)))
+            addView(controls, LinearLayout.LayoutParams(matchP, dp(82)))
         }
-        root.addView(bottomBar, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(12)) })
+        root.addView(bottomBar, FrameLayout.LayoutParams(matchP, wrapP, Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(10)) })
 
         // ---- sheet pengaturan (tarik-naik ala kamera iPhone)
         sheetRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
